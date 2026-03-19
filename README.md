@@ -26,6 +26,8 @@ Improving CLIP's Visual Detail Capturing Ability via Inverting unCLIP
 <a href="https://arxiv.org/abs/2505.24517">ArXiv</a>
 ·
 <a href="https://huggingface.co/yinqi/un2CLIP">HuggingFace</a>
+·
+<a href="https://openreview.net/forum?id=kpdFjNitGW">OpenReview</a>
 </h4>
 
 </div>
@@ -85,10 +87,74 @@ python eval_mmvpvlm.py \
 ```
 
 
-## TODO
+## Training
 
-- [x] Release model checkpoints.
-- [ ] Release training codes.
+### Preparation
+
+#### (1) Pretrained unCLIP models
+
+Download the pretrained unCLIP models from the [Stable unCLIP huggingface page](https://huggingface.co/stabilityai/stable-diffusion-2-1-unclip) and place them in a local directory, e.g., `./unclip_ckpts`.
+
+> **Note**: Currently, the above official checkpoints as well as corresponding github repos are no longer publicly available (see [discussion](https://www.reddit.com/r/StableDiffusion/comments/1oxz1hs/stable_diffusion_21_demo_has_been_deleted_from/)).
+> You may need to find alternative sources to obtain them if not downloaded previously.
+> You could also view the original official link via the Wayback Machine.
+
+Additionally, download a `ViT-L-14_stats.th` file using the script below.
+This file is required for running the "OpenAI CLIP ViT-L-14" experiments due to its usage in the original Stable unCLIP model.
+
+```bash
+# Source: https://github.com/Stability-AI/stablediffusion/blob/main/doc/UNCLIP.MD
+mkdir ./unclip_ckpts/karlo_models && cd ./unclip_ckpts/karlo_models
+wget https://arena.kakaocdn.net/brainrepo/models/karlo-public/v1.0.0.alpha/0b62380a75e56f073e2844ab5199153d/ViT-L-14_stats.th
+cd ../..
+```
+
+#### (2) Training dataset
+
+Download the CC3M dataset following the instructions from [image2dataset](https://github.com/rom1504/img2dataset/blob/main/dataset_examples/cc3m.md) 
+or from [pixparse/cc3m-wds (community-maintained)](https://huggingface.co/datasets/pixparse/cc3m-wds).
+
+The desired structure is as follows:
+```
+dataset/
+└── CC3M/
+    ├── train/
+    │   └── images/
+    │       ├── 000000000.jpg
+    │       ├── 000000001.jpg
+    │       └── ...
+    └── val/
+        └── images/
+            ├── 00000000.jpg
+            ├── 00000002.jpg
+            └── ...
+```
+
+### Run
+
+Training can be started with the following example command:
+
+```bash
+python main.py \
+  --gpus=0,1,2,3,4,5,6,7 \
+  --base="$CONFIG" \
+  --allow_tf32 \
+  --allow_bf16
+```
+
+- Configs are provided in the [`./configs/`](./configs/) directory.
+
+- By default, we use TF32 (`--allow_tf32`) and BF16 (`--allow_bf16`) to speed up the training process on NVIDIA Ampere+ GPUs. 
+You may disable them if your hardware does not support these features.
+
+
+## Acknowledgments
+
+This project is built upon the [Stable unCLIP project](https://github.com/Stability-AI/stablediffusion/blob/main/doc/UNCLIP.MD) under the [Stable Diffusion Version 2 repo](https://github.com/Stability-AI/stablediffusion).
+
+Parts of the code from the original [Stable Diffusion repo](https://github.com/CompVis/stable-diffusion) are also referenced in building the training pipeline.
+
+We thank the authors for their excellent work and for open-sourcing the code and models.
 
 
 ## Citation
@@ -96,10 +162,10 @@ python eval_mmvpvlm.py \
 If you find this code or project useful, please consider giving a star⭐ or citing:  
 
 ```bibtex
-@article{li2025un2clip,
-  title   = {{un$^2$CLIP}: Improving {CLIP}'s Visual Detail Capturing Ability via Inverting {unCLIP}},
-  author  = {Yinqi Li and Jiahe Zhao and Hong Chang and Ruibing Hou and Shiguang Shan and Xilin Chen},
-  year    = {2025},
-  journal = {arXiv preprint arXiv: 2505.24517}
+@inproceedings{li2025un2clip,
+  title     = {{un$^2$CLIP}: Improving {CLIP}'s Visual Detail Capturing Ability via Inverting {unCLIP}},
+  author    = {Yinqi Li and Jiahe Zhao and Hong Chang and Ruibing Hou and Shiguang Shan and Xilin Chen},
+  year      = {2025},
+  booktitle = {The Thirty-ninth Annual Conference on Neural Information Processing Systems}
 }
 ```

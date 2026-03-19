@@ -1,0 +1,147 @@
+model:
+  base_learning_rate: 3.0e-07
+  target: ldm.models.diffusion.ddpm.InvertImageEmbeddingConditionedLatentDiffusion
+  params:
+    parameterization: "v"
+    linear_start: 0.00085
+    linear_end: 0.0120
+    log_every_t: 200
+    timesteps: 1000
+    first_stage_key: "jpg"
+    cond_stage_key: "txt"
+    image_size: -1  # unused
+    channels: 4
+    cond_stage_trainable: false
+    conditioning_key: crossattn-adm
+    scale_factor: 0.18215
+    use_ema: False
+
+    scheduler_config:
+      target: ldm.lr_scheduler.LambdaWarmUpLinearScheduler
+      params:
+        verbosity_interval: 0
+        warm_up_steps: 1000
+        max_decay_steps: 90000  # max_epochs * num_images / batch_size
+        lr_start: 0.01
+        lr_max: 1
+        lr_min: 0.001
+
+    # pretrained unclip model
+    ckpt_path: "./unclip_ckpts/sd21-unclip-l.ckpt"
+
+    embedder_config:
+      target: ldm.modules.encoders.modules.ClipImageEmbedder
+      params:
+        model: "ViT-L/14"
+        device: "cpu"
+
+    inherit_noise_aug: True
+    noise_aug_config:
+      target: ldm.modules.encoders.modules.CLIPEmbeddingNoiseAugmentation
+      params:
+        clip_stats_path: "./unclip_ckpts/karlo_models/ViT-L-14_stats.th"
+        timestep_dim: 768
+        noise_schedule_config:
+          timesteps: 1000
+          beta_schedule: squaredcos_cap_v2
+
+    unet_config:
+      target: ldm.modules.diffusionmodules.openaimodel.UNetModel
+      params:
+        num_classes: "sequential"
+        adm_in_channels: 1536
+        use_checkpoint: True  # actually always False in our inversion repo
+        image_size: 32  # unused
+        in_channels: 4
+        out_channels: 4
+        model_channels: 320
+        attention_resolutions: [ 4, 2, 1 ]
+        num_res_blocks: 2
+        channel_mult: [ 1, 2, 4, 4 ]
+        num_head_channels: 64
+        use_spatial_transformer: True
+        use_linear_in_transformer: True
+        transformer_depth: 1
+        context_dim: 1024
+        legacy: False
+
+    first_stage_config:
+      target: ldm.models.autoencoder.AutoencoderKL
+      params:
+        embed_dim: 4
+        monitor: val/rec_loss
+        ddconfig:
+          attn_type: "vanilla-xformers"
+          double_z: true
+          z_channels: 4
+          resolution: 256
+          in_channels: 3
+          out_ch: 3
+          ch: 128
+          ch_mult:
+            - 1
+            - 2
+            - 4
+            - 4
+          num_res_blocks: 2
+          attn_resolutions: [ ]
+          dropout: 0.0
+        lossconfig:
+          target: torch.nn.Identity
+
+    cond_stage_config:
+      target: ldm.modules.encoders.modules.FrozenOpenCLIPEmbedder
+      params:
+        freeze: True
+        layer: "penultimate"
+
+
+data:
+  target: main.DataModuleFromConfig
+  params:
+    batch_size: 4
+    num_workers: 2
+    wrap: false
+    train:
+      target: ldm.data.image_folder_dataset.ImageFolderDataset
+      params:
+        root: "./dataset/CC3M/train/"
+        image_size: 768
+        split: train
+    validation:
+      target: ldm.data.image_folder_dataset.ImageFolderDataset
+      params:
+        root: "./dataset/CC3M/val/"
+        image_size: 768
+        split: val
+
+
+lightning:
+  modelcheckpoint:
+    params:
+      monitor: global_step
+      mode: max
+      filename: 'epoch={epoch:d}-global_step={global_step}'
+      auto_insert_metric_name: false
+      save_top_k: -1
+      every_n_train_steps: 10000
+
+  callbacks:
+    image_logger:
+      target: main.ImageLogger
+      params:
+        batch_frequency: 10000
+        batch_frequency_val: 100
+        log_on_batch_idx: True
+        max_images: 8
+        log_first_step: True
+
+  trainer:
+    benchmark: false
+    deterministic: true
+    accelerator: gpu
+    strategy: ddp_find_unused_parameters_false
+    max_epochs: 1
+    accumulate_grad_batches: 1
+    log_every_n_steps: 10000
+    check_val_every_n_epoch: 1
